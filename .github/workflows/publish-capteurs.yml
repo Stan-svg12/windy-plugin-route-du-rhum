@@ -1,0 +1,83 @@
+name: publish-capteurs
+
+# Publie le plugin « Capteurs vent et vagues » (code dans Stan-svg12/windy-plugin-capteurs) avec la clé
+# WINDY_API_KEY de ce dépôt. Vérifie chaque jour si une nouvelle version y est parue, et publie seulement
+# dans ce cas. Lancement manuel : Actions > publish-capteurs > Run workflow.
+
+on:
+    workflow_dispatch:
+    schedule:
+        - cron: '41 5 * * *'
+    push:
+        branches: [main]
+        paths:
+            - '.github/workflows/publish-capteurs.yml'
+
+permissions:
+    contents: write
+
+env:
+    CAPTEURS_REPO: Stan-svg12/windy-plugin-capteurs
+
+jobs:
+    publish:
+        runs-on: ubuntu-latest
+        env:
+            WINDY_API_KEY: '${{ secrets.WINDY_API_KEY }}'
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/checkout@v4
+              with:
+                  repository: ${{ env.CAPTEURS_REPO }}
+                  path: capteurs
+
+            - name: Version déjà publiée ?
+              id: guard
+              run: |
+                  VERSION=$(grep -oE "version: '[0-9]+\.[0-9]+\.[0-9]+'" capteurs/src/pluginConfig.ts | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
+                  echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+                  if [ -z "$WINDY_API_KEY" ]; then
+                    echo "::error::Secret WINDY_API_KEY absent"; exit 1
+                  elif [ -f CAPTEURS_PLUGIN_URL.txt ] && grep -q "/${VERSION}/plugin.min.js" CAPTEURS_PLUGIN_URL.txt; then
+                    echo "::notice::Capteurs ${VERSION} déjà en ligne : $(cat CAPTEURS_PLUGIN_URL.txt)"
+                    echo "skip=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "skip=false" >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Build
+              if: steps.guard.outputs.skip != 'true'
+              working-directory: capteurs
+              run: |
+                  sed -i "s#__CAPTEURS_REPO__#${CAPTEURS_REPO}#g" src/lib/config.ts src/pluginConfig.ts package.json
+                  grep -n "const REPO" src/lib/config.ts
+                  npm install
+                  npm run build
+
+            - name: Publish
+              if: steps.guard.outputs.skip != 'true'
+              working-directory: capteurs/dist
+              run: |
+                  set -o pipefail
+                  echo "{\"repositoryName\": \"${CAPTEURS_REPO}\", \"commitSha\": \"$(git -C .. rev-parse HEAD)\", \"repositoryOwner\": \"${{ github.repository_owner }}\"}" > /tmp/plugin-info.json
+                  mv plugin.json /tmp
+                  jq -s '.[0] * .[1]' /tmp/plugin.json /tmp/plugin-info.json > plugin.json
+                  tar cf ../plugin.tar .
+                  curl -s --fail-with-body -XPOST 'https://node.windy.com/plugins/v1.0/upload' -H "x-windy-api-key: ${WINDY_API_KEY}" -F "plugin_archive=@../plugin.tar" | tee /tmp/upload.json
+                  echo
+                  URL=$(sed 's#\\/#/#g' /tmp/upload.json | grep -oE 'https://windy-plugins\.com/[^" ]+plugin\.min\.js' | head -1 || true)
+                  echo "PLUGIN_URL=${URL}" >> "$GITHUB_ENV"
+                  echo "## 🌬️ Plugin capteurs publié : \`${URL}\`" >> "$GITHUB_STEP_SUMMARY"
+                  echo "::notice title=Lien du plugin capteurs::${URL}"
+
+            - name: Enregistrer le lien
+              if: steps.guard.outputs.skip != 'true' && env.PLUGIN_URL != ''
+              run: |
+                  echo "$PLUGIN_URL" > CAPTEURS_PLUGIN_URL.txt
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add CAPTEURS_PLUGIN_URL.txt
+                  git commit -qm "Lien du plugin capteurs publié"
+                  for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep $((i*5)); done
+                  exit 1
