@@ -1,7 +1,7 @@
 name: publish-capteurs
 
 # Publie le plugin « Capteurs vent et vagues » (code dans Stan-svg12/windy-plugin-capteurs) avec la clé
-# WINDY_API_KEY de ce dépôt. Vérifie chaque jour si une nouvelle version y est parue, et publie seulement
+# WINDY_API_KEY de ce dépôt (versions 1.0.0, 1.1.0…). Vérifie chaque jour si une nouvelle version y est parue, et publie seulement
 # dans ce cas (auteur du plugin : 5 caractères minimum). Lancement manuel : Actions > publish-capteurs > Run workflow.
 
 on:
