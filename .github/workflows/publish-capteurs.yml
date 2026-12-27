@@ -64,8 +64,12 @@ jobs:
                   mv plugin.json /tmp
                   jq -s '.[0] * .[1]' /tmp/plugin.json /tmp/plugin-info.json > plugin.json
                   tar cf ../plugin.tar .
-                  curl -s --fail-with-body -XPOST 'https://node.windy.com/plugins/v1.0/upload' -H "x-windy-api-key: ${WINDY_API_KEY}" -F "plugin_archive=@../plugin.tar" | tee /tmp/upload.json
-                  echo
+                  code=$(curl -s -o /tmp/upload.json -w '%{http_code}' -XPOST 'https://node.windy.com/plugins/v1.0/upload' -H "x-windy-api-key: ${WINDY_API_KEY}" -F "plugin_archive=@../plugin.tar")
+                  cat /tmp/upload.json; echo
+                  if [ "$code" -ge 300 ]; then
+                    echo "::error title=Windy a refusé (HTTP ${code})::$(head -c 600 /tmp/upload.json | tr '\n' ' ')"
+                    exit 1
+                  fi
                   URL=$(sed 's#\\/#/#g' /tmp/upload.json | grep -oE 'https://windy-plugins\.com/[^" ]+plugin\.min\.js' | head -1 || true)
                   echo "PLUGIN_URL=${URL}" >> "$GITHUB_ENV"
                   echo "## 🌬️ Plugin capteurs publié : \`${URL}\`" >> "$GITHUB_STEP_SUMMARY"
