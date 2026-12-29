@@ -85,4 +85,4 @@ jobs:
                   git commit -qm "Lien du plugin capteurs publié"
                   for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep $((i*5)); done
                   exit 1
-# republish 1.3.0 2026-12-29T07:57:08Z
+# republish 1.3.1 2026-12-29T08:04:53Z
