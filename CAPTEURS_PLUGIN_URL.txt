@@ -1,1 +1,1 @@
-https://windy-plugins.com/8334437/windy-plugin-capteurs/1.2.0/plugin.min.js
+https://windy-plugins.com/8334437/windy-plugin-capteurs/1.3.0/plugin.min.js
